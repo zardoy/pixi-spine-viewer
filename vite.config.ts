@@ -42,13 +42,20 @@ export default defineConfig(() => ({
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,svg,woff2}"],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//],
+        // agent.html is its own page (automation), never the app shell.
+        navigateFallbackDenylist: [/^\/api\//, /^\/agent(\.html)?$/],
       },
       devOptions: {
         enabled: false,
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      // agent.html: the automation page for headless renders (src/agent/main.ts).
+      input: { main: path.resolve(__dirname, "index.html"), agent: path.resolve(__dirname, "agent.html") },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

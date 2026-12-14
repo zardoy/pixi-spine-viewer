@@ -426,6 +426,18 @@ export function NewUiSidebar({
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
+                id="newui-debug-size-bones"
+                checked={ui.debugSizeBones}
+                onCheckedChange={(val) => {
+                  spineViewerStore.ui.debugSizeBones = Boolean(val)
+                }}
+              />
+              <Label htmlFor="newui-debug-size-bones" className="cursor-pointer text-sm">
+                Size bones box (size1, size2…)
+              </Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
                 id="newui-guide"
                 checked={ui.guideBoundsEnabled}
                 onCheckedChange={(val) => {

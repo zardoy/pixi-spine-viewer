@@ -89,3 +89,76 @@ describe('applyForceHideAttachments', () => {
 		expect(alphas(slots)).toEqual([0])
 	})
 })
+
+/** Spine 4.3, no constraints on the slot: `pose` and `appliedPose` are one object, so a zeroed alpha is all it holds. */
+function unconstrainedSlot(name: string, att: ReturnType<typeof attachment> | null, alpha = 1) {
+	const pose = { attachment: att, color: { a: alpha, r: 1, g: 1, b: 1 }, setAttachment: () => {} }
+	return { data: { name }, pose, appliedPose: pose }
+}
+
+describe('applyForceHideAttachments on a slot whose pose is its applied pose', () => {
+	const spineOf = (slots: ReturnType<typeof unconstrainedSlot>[]) =>
+		({ skeleton: { slots, drawOrder: { appliedPose: slots } } }) as unknown as AnySpine
+	const alphasOf = (slots: ReturnType<typeof unconstrainedSlot>[]) => slots.map((s) => s.appliedPose.color.a)
+
+	it('brings a slot back when it leaves the hide list (red -> violet on one reused node)', () => {
+		const slots = [
+			unconstrainedSlot('red', attachment('low_red_1')),
+			unconstrainedSlot('violet', attachment('low_violet_1')),
+		]
+		const spine = spineOf(slots)
+		applyForceHideAttachments(spine, { prefixes: ['low_violet'] })
+		expect(alphasOf(slots)).toEqual([1, 0])
+		applyForceHideAttachments(spine, { prefixes: ['low_red'] })
+		expect(alphasOf(slots)).toEqual([0, 1])
+	})
+
+	it('brings every slot back when the hide list is emptied', () => {
+		const slots = [unconstrainedSlot('a', attachment('ref_a')), unconstrainedSlot('b', attachment('ref_b'))]
+		const spine = spineOf(slots)
+		applyForceHideAttachments(spine, { prefixes: ['ref_'] })
+		expect(alphasOf(slots)).toEqual([0, 0])
+		applyForceHideAttachments(spine, {})
+		expect(alphasOf(slots)).toEqual([1, 1])
+		applyForceHideAttachments(spine, { prefixes: [] })
+		expect(alphasOf(slots)).toEqual([1, 1])
+	})
+
+	it('restores a partial alpha, not 1', () => {
+		const slots = [unconstrainedSlot('a', attachment('ref_a'), 0.4)]
+		const spine = spineOf(slots)
+		applyForceHideAttachments(spine, { prefixes: ['ref_'] })
+		applyForceHideAttachments(spine, { prefixes: ['ref_'] })
+		expect(alphasOf(slots)).toEqual([0])
+		applyForceHideAttachments(spine, { prefixes: ['other_'] })
+		expect(alphasOf(slots)).toEqual([0.4])
+	})
+
+	it('restores a slot whose attachment was swapped for none while it was hidden', () => {
+		const slots = [unconstrainedSlot('a', attachment('ref_a'))]
+		const spine = spineOf(slots)
+		applyForceHideAttachments(spine, { prefixes: ['ref_'] })
+		slots[0].appliedPose.attachment = null
+		applyForceHideAttachments(spine, { prefixes: ['ref_'] })
+		expect(alphasOf(slots)).toEqual([1])
+	})
+
+	it('lets an alpha that something else wrote while hidden win over the remembered one', () => {
+		const slots = [unconstrainedSlot('a', attachment('ref_a'), 1)]
+		const spine = spineOf(slots)
+		applyForceHideAttachments(spine, { prefixes: ['ref_'] })
+		// A skin change rewrote the slot to its setup colour.
+		slots[0].appliedPose.color.a = 0.7
+		applyForceHideAttachments(spine, { prefixes: ['other_'] })
+		expect(alphasOf(slots)).toEqual([0.7])
+	})
+
+	it('un-hides after wireframe is switched off', () => {
+		const slots = [unconstrainedSlot('a', attachment('body'))]
+		const spine = spineOf(slots)
+		applyForceHideAttachments(spine, { wireframe: true })
+		expect(alphasOf(slots)).toEqual([0])
+		applyForceHideAttachments(spine, { wireframe: false, exact: ['nothing'] })
+		expect(alphasOf(slots)).toEqual([1])
+	})
+})

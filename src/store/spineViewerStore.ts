@@ -52,6 +52,8 @@ export interface SpineViewerState {
     debugBoundsLive: boolean;
     /** Yellow overlay: full-animation union bounds. */
     debugBoundsMax: boolean;
+    /** Cyan hairline box around the size1, size2, ... bones. Only drawn when the skeleton has them. */
+    debugSizeBones: boolean;
     selectedAnimation: string;
     previousAnimation: string;
     animations: string[];
@@ -202,6 +204,7 @@ export const initialState: SpineViewerState = {
     debugOriginAxes: true,
     debugBoundsLive: false,
     debugBoundsMax: false,
+    debugSizeBones: true,
     selectedAnimation: '',
     previousAnimation: '',
     animations: [],

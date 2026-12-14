@@ -213,6 +213,10 @@ export class SizeBonesOverlay {
 	constructor(private readonly parent: Container) {}
 
 	tick(spine: AnySpine | null): void {
+		if (!spineViewerStore.ui.debugSizeBones) {
+			this.destroy()
+			return
+		}
 		if (isDestroyed(spine)) {
 			this.graphics?.clear()
 			return

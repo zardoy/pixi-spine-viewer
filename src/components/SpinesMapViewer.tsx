@@ -43,6 +43,9 @@ function buildPageWindow(current: number, total: number, span = 2): number[] {
   return pages;
 }
 
+/** The skeleton last opened from a map, so Close in the viewer comes back to it. */
+let lastOpened: { source: string; path: string } | null = null;
+
 type LoaderMap = Record<
   string,
   FileSpineLoader | { error: string } | "loading" | undefined
@@ -90,6 +93,7 @@ export const SpinesMapViewer = ({
   const sidebarListRef = useRef<HTMLDivElement>(null);
   const spineItemRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const cell = tileSize + GAP;
+  const mapSource = spinesMapUrl ?? `local:${folderLabel ?? ''}`;
   const localFilesByPath = useMemo(() => {
     const map = new Map<string, SpineFiles>();
     for (const entry of localSpines ?? []) {
@@ -283,9 +287,22 @@ export const SpinesMapViewer = ({
       return;
     }
     if (!focusedSpinePath || !spines.some((s) => s.path === focusedSpinePath)) {
-      setFocusedSpinePath(spines[0].path);
+      const back = lastOpened?.source === mapSource ? spines.findIndex((s) => s.path === lastOpened?.path) : -1;
+      setFocusedSpinePath(spines[Math.max(0, back)].path);
+      if (back > 0) setPage(Math.floor(back / pageSize));
     }
-  }, [spines, focusedSpinePath]);
+    // pageSize: read when coming back; later page size changes are handled below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spines, focusedSpinePath, mapSource]);
+
+  // Keep the focused skeleton on screen when the page size changes (first layout, tile size).
+  useEffect(() => {
+    if (!focusedSpinePath) return;
+    const index = spines.findIndex((s) => s.path === focusedSpinePath);
+    if (index >= 0) setPage(Math.floor(index / pageSize));
+    // Only on a new page size or list: paging by hand moves the focus itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageSize, spines]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -357,6 +374,7 @@ export const SpinesMapViewer = ({
   };
 
   const handleSpineClick = async (spine: SpineEntry) => {
+    lastOpened = { source: mapSource, path: spine.path };
     const localFiles = localFilesByPath.get(spine.path);
     let loadingToastId: string | number | undefined;
 

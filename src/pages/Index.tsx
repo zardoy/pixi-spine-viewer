@@ -183,6 +183,12 @@ const Index = () => {
   };
 
   const handleBack = async () => {
+    // Opened from a map (the studio's Spines tab, a spinesMap link, a dropped folder): back to the map.
+    if (spinesMapUrl || (localSpinesMap && localSpinesMap.length > 0)) {
+      setSpineFiles(null);
+      spineViewerStore.ui.particleGeneratorPanelVisible = false;
+      return;
+    }
     if (window.self !== window.top) {
       // Loaded as an iframe (e.g. game-assets-manager's preview) — tell the host to close us
       // instead of reloading back to our own landing page inside the frame.

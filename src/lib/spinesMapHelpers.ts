@@ -34,3 +34,30 @@ export function resolveSpineBoundsData(
   if (keys.length === 1) return map[keys[0]]
   return undefined
 }
+
+/**
+ * Short names for display: drops the folders every entry shares
+ * ("src/shared/assets/textures/spine/symbols/coins" → "symbols/coins") and a folder named like its
+ * skeleton ("logo/logo" → "logo"). `name` itself is kept (saved bounds are keyed by it).
+ */
+export function withShortLabels(spines: SpineEntry[]): SpineEntry[] {
+  const parts = spines.map((s) => s.name.split('/'))
+  let common = 0
+  if (parts.length > 1) {
+    const first = parts[0]
+    while (
+      common < first.length - 1 &&
+      parts.every((p) => common < p.length - 1 && p[common] === first[common])
+    ) {
+      common++
+    }
+  } else if (parts.length === 1) {
+    common = Math.max(0, parts[0].length - 2)
+  }
+  return spines.map((s, i) => {
+    const rest = parts[i].slice(common)
+    const last = rest.length
+    if (last >= 2 && rest[last - 2] === rest[last - 1].replace(/ \((skel|json)\)$/, '')) rest.splice(last - 2, 1)
+    return { ...s, label: s.label ?? rest.join('/') }
+  })
+}

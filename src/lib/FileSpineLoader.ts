@@ -111,6 +111,16 @@ export class FileSpineLoader {
     return loadPromise;
   }
 
+  /** Frees the GPU textures of everything this loader loaded; it can't create spines afterwards. */
+  destroy(): void {
+    for (const sources of this.textureSourcesCache.values()) {
+      for (const source of sources) source.destroy();
+    }
+    this.textureSourcesCache.clear();
+    this.skeletonDataCache.clear();
+    this.loadingPromises.clear();
+  }
+
   getTextureSourcesForPreload(spineKey: string): TextureSource[] | undefined {
     const [baseKey, skeleton] = spineKey.includes('/') ? spineKey.split('/', 2) : [spineKey, undefined];
     const key = this.cacheKey(baseKey, skeleton);

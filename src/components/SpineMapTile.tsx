@@ -232,7 +232,7 @@ export function SpineMapTileChrome({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-w-0 flex-1">
-          <div className="truncate font-semibold text-sm leading-tight">{spine.name}</div>
+          <div className="truncate font-semibold text-sm leading-tight" title={spine.path}>{spine.label ?? spine.name}</div>
           <div className="truncate font-mono text-[10px] text-muted-foreground">{spine.path}</div>
         </div>
         {spine.actions && Object.keys(spine.actions).length > 0 && (
@@ -384,7 +384,7 @@ export function SpineMapTilePlaceholder({
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="font-semibold text-sm">{spine.name}</div>
+      <div className="max-w-full truncate px-2 font-semibold text-sm" title={spine.path}>{spine.label ?? spine.name}</div>
       {status === 'loading' ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       ) : (

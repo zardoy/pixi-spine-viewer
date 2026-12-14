@@ -15,6 +15,7 @@ import {
   getSortedPngUrlsFromEntry,
   spineKeyFromMapPath,
   resolveSpineBoundsData,
+  withShortLabels,
 } from "../lib/spinesMapHelpers";
 import type { LocalSpineEntry } from "../lib/localSpineFolderScan";
 import { pruneSpineMapTileModels, clearAllSpineMapTileModels } from "../lib/spineMapTileModel";
@@ -101,7 +102,7 @@ export const SpinesMapViewer = ({
     if (localSpines) {
       setLoading(true);
       setError(null);
-      setSpines(localSpines.map(localEntryToSpineEntry));
+      setSpines(withShortLabels(localSpines.map(localEntryToSpineEntry)));
       setLoading(false);
       return;
     }
@@ -124,7 +125,7 @@ export const SpinesMapViewer = ({
         if (!Array.isArray(data)) {
           throw new Error("Spines map must be an array");
         }
-        setSpines(data);
+        setSpines(withShortLabels(data));
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Failed to load spines map";
         setError(errorMessage);
@@ -161,44 +162,6 @@ export const SpinesMapViewer = ({
 
   useEffect(() => () => clearAllSpineMapTileModels(), []);
 
-  useEffect(() => {
-    if (spines.length === 0) {
-      setLoaders({});
-      return;
-    }
-
-    const initial: LoaderMap = {};
-    for (const s of spines) {
-      initial[s.path] = "loading";
-    }
-    setLoaders(initial);
-
-    let cancelled = false;
-
-    for (const spine of spines) {
-      const pngUrls = getSortedPngUrlsFromEntry(spine);
-      const key = spineKeyFromMapPath(spine.path);
-      const localFiles = localFilesByPath.get(spine.path);
-      const loadPromise = localFiles
-        ? loadLocalSpinePreview(localFiles, key)
-        : fetchAndLoadSpinePreview(spine.json, spine.atlas, pngUrls, key);
-      void loadPromise
-        .then((loader) => {
-          if (cancelled) return;
-          setLoaders((prev) => ({ ...prev, [spine.path]: loader }));
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          const message = err instanceof Error ? err.message : "Load failed";
-          setLoaders((prev) => ({ ...prev, [spine.path]: { error: message } }));
-        });
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [spines, localFilesByPath]);
-
   const pageSize = Math.max(1, cols * rows);
   const totalPages = Math.max(1, Math.ceil(spines.length / pageSize));
 
@@ -211,6 +174,77 @@ export const SpinesMapViewer = ({
     () => spines.slice(page * pageSize, page * pageSize + pageSize),
     [spines, page, pageSize],
   );
+
+  // Only the skeletons on the current page are loaded: each load decodes every page image of its atlas
+  // into its own textures, and a game's skeletons often share a big atlas (16 at once ran out of memory).
+  // Skeletons that leave the page are freed a little later, unless they come back first.
+  const loaded = useRef(new Map<string, { promise: Promise<FileSpineLoader>; release?: number }>());
+  const onPage = useMemo(() => pageSpines.map((s) => s.path).join("\n"), [pageSpines]);
+  useEffect(() => {
+    const wanted = new Set(onPage ? onPage.split("\n") : []);
+    const byPath = new Map(spines.map((s) => [s.path, s]));
+    for (const [path, entry] of loaded.current) {
+      if (wanted.has(path)) {
+        if (entry.release !== undefined) {
+          window.clearTimeout(entry.release);
+          entry.release = undefined;
+        }
+        continue;
+      }
+      if (entry.release !== undefined) continue;
+      entry.release = window.setTimeout(() => {
+        loaded.current.delete(path);
+        setLoaders((prev) => {
+          const next = { ...prev };
+          delete next[path];
+          return next;
+        });
+        // After React has unmounted the tile and the stage has dropped it.
+        window.setTimeout(() => {
+          void entry.promise.then((l) => l.destroy()).catch(() => {});
+        }, 1000);
+      }, 4000);
+    }
+    for (const path of wanted) {
+      if (loaded.current.has(path)) continue;
+      const spine = byPath.get(path);
+      if (!spine) continue;
+      const key = spineKeyFromMapPath(spine.path);
+      const localFiles = localFilesByPath.get(spine.path);
+      const promise = localFiles
+        ? loadLocalSpinePreview(localFiles, key)
+        : fetchAndLoadSpinePreview(spine.json, spine.atlas, getSortedPngUrlsFromEntry(spine), key);
+      const entry: { promise: Promise<FileSpineLoader>; release?: number } = { promise };
+      loaded.current.set(path, entry);
+      setLoaders((prev) => ({ ...prev, [path]: "loading" }));
+      promise
+        .then((loader) => {
+          if (loaded.current.get(path) !== entry) return;
+          setLoaders((prev) => ({ ...prev, [path]: loader }));
+        })
+        .catch((err) => {
+          if (loaded.current.get(path) !== entry) return;
+          loaded.current.delete(path);
+          const message = err instanceof Error ? err.message : "Load failed";
+          setLoaders((prev) => ({ ...prev, [path]: { error: message } }));
+        });
+    }
+  }, [onPage, spines, localFilesByPath]);
+
+  // A new map (or folder) starts over.
+  useEffect(() => {
+    const current = loaded.current;
+    return () => {
+      for (const entry of current.values()) {
+        if (entry.release !== undefined) window.clearTimeout(entry.release);
+        window.setTimeout(() => {
+          void entry.promise.then((l) => l.destroy()).catch(() => {});
+        }, 1000);
+      }
+      current.clear();
+      setLoaders({});
+    };
+  }, [spines, localFilesByPath]);
 
   const goToPage = useCallback(
     (nextPage: number) => {
@@ -487,7 +521,7 @@ export const SpinesMapViewer = ({
                     onClick={() => goToSpineIndex(index)}
                     title={spine.path}
                   >
-                    <span className="line-clamp-2 break-words leading-snug">{spine.name}</span>
+                    <span className="line-clamp-2 break-words leading-snug">{spine.label ?? spine.name}</span>
                   </button>
                 </li>
               );

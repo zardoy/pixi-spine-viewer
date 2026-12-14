@@ -31,6 +31,8 @@ export type SpineBoundsMap = Record<string, SpineBoundsData>;
 
 export interface SpineEntry {
   name: string;
+  /** Short name for the sidebar and tiles (set by the viewer from `name`; see `withShortLabels`). */
+  label?: string;
   path: string;
   json: string;
   atlas: string;

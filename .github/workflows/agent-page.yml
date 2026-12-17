@@ -1,0 +1,40 @@
+# Builds the automation page (agent.html) on every push to main and attaches it to the "agent-page" release as
+# agent-page.tar.gz, so headless renderers can use the latest build without building the viewer themselves.
+name: Agent page build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agent-page
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vite build --base ./ --outDir dist-agent --emptyOutDir
+      - run: node scripts/pack-agent.mjs dist-agent agent-page
+      - run: tar -czf agent-page.tar.gz -C agent-page .
+      - name: Publish to the agent-page release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="agent.html (the headless render page) built from ${GITHUB_SHA::7} on $(date -u '+%Y-%m-%d %H:%M UTC'). Unpack agent-page.tar.gz and open agent.html; agent-build.json inside names the commit."
+          if ! gh release view agent-page >/dev/null 2>&1; then
+            gh release create agent-page --title "Agent page (latest build)" --notes "$notes" --latest=false --target "$GITHUB_SHA"
+          fi
+          gh release upload agent-page agent-page.tar.gz --clobber
+          gh release edit agent-page --notes "$notes"

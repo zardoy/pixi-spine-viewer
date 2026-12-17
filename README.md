@@ -101,6 +101,19 @@ const animations = display.getAnimations();
 const currentAnim = display.getCurrentAnimation();
 ```
 
+## Automation page (agent.html)
+
+`agent.html` is a page for headless renders (`window.spineAgent`: load a skeleton by URL, play animations on tracks,
+step exact time and render a frame). Every push to `main` builds it and attaches it to the
+[`agent-page` release](https://github.com/zardoy/pixi-spine-viewer/releases/tag/agent-page) as `agent-page.tar.gz`:
+relative paths, only the files the page loads, and `agent-build.json` with the commit it was built from. To pack it
+locally:
+
+```sh
+pnpm exec vite build --base ./ --outDir dist-agent
+node scripts/pack-agent.mjs dist-agent agent-page
+```
+
 ## Tech Stack
 
 - **React 18** - UI framework

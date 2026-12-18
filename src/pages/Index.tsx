@@ -45,6 +45,7 @@ export interface PendingSkeletonSelection {
 
 const Index = () => {
   const [spineFiles, setSpineFiles] = useState<SpineFiles | null>(null);
+  const [viewerOpened, setViewerOpened] = useState(false);
   const [spinesMapUrl, setSpinesMapUrl] = useState<string | null>(null);
   const [localSpinesMap, setLocalSpinesMap] = useState<LocalSpineEntry[] | null>(null);
   const [localSpinesFolderName, setLocalSpinesFolderName] = useState<string | null>(null);
@@ -160,8 +161,12 @@ const Index = () => {
     };
   }, []);
 
+  const hasLocalMap = !!localSpinesMap?.length;
+  const hasMap = hasLocalMap || !!spinesMapUrl;
+
   const handleFilesSelect = async (files: SpineFiles) => {
     if (await checkSpineFilesAndRedirect(files)) return;
+    if (hasMap) setViewerOpened(true);
     setSpineFiles(files);
   };
 
@@ -183,8 +188,7 @@ const Index = () => {
   };
 
   const handleBack = async () => {
-    // Opened from a map (the studio's Spines tab, a spinesMap link, a dropped folder): back to the map.
-    if (spinesMapUrl || (localSpinesMap && localSpinesMap.length > 0)) {
+    if (hasMap) {
       setSpineFiles(null);
       spineViewerStore.ui.particleGeneratorPanelVisible = false;
       return;
@@ -235,31 +239,6 @@ const Index = () => {
     );
   }
 
-  // Local folder explorer (dropped directory with spine subfolders)
-  if (localSpinesMap && localSpinesMap.length > 0 && !spineFiles) {
-    return (
-      <SpinesMapViewer
-        localSpines={localSpinesMap}
-        folderLabel={localSpinesFolderName ?? undefined}
-        onSpineSelect={handleFilesSelect}
-        onBack={() => {
-          setLocalSpinesMap(null);
-          setLocalSpinesFolderName(null);
-        }}
-      />
-    );
-  }
-
-  // If spinesMap URL is provided, show the map viewer
-  if (spinesMapUrl && !spineFiles) {
-    return (
-      <SpinesMapViewer
-        spinesMapUrl={spinesMapUrl}
-        onSpineSelect={handleFilesSelect}
-      />
-    );
-  }
-
   const storePending = storeSnapshot.pendingSkeletonSelection as
     | { current?: PendingSkeletonSelection }
     | null
@@ -271,15 +250,30 @@ const Index = () => {
 
   return (
     <>
-      {!spineFiles ? (
+      {/* Keep the viewer canvas mounted between map selections, starting at the first open. */}
+      {(spineFiles || (hasMap && viewerOpened)) && (
+        <NewUiViewer files={spineFiles} onBack={handleBack} />
+      )}
+      {!spineFiles && (hasLocalMap ? (
+        <SpinesMapViewer
+          localSpines={localSpinesMap}
+          folderLabel={localSpinesFolderName ?? undefined}
+          onSpineSelect={handleFilesSelect}
+          onBack={() => {
+            setLocalSpinesMap(null);
+            setLocalSpinesFolderName(null);
+            setViewerOpened(false);
+          }}
+        />
+      ) : spinesMapUrl ? (
+        <SpinesMapViewer spinesMapUrl={spinesMapUrl} onSpineSelect={handleFilesSelect} />
+      ) : (
         <LandingPage
           onFilesSelect={handleFilesSelect}
           onMultipleSkeletonsFound={setPendingSkeletonSelection}
           onSpineFolderExplore={handleSpineFolderExplore}
         />
-      ) : (
-        <NewUiViewer files={spineFiles} onBack={handleBack} />
-      )}
+      ))}
       {modalPending && (
         <SkeletonSelectModal
           pending={modalPending}

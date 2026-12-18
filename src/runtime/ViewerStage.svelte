@@ -24,6 +24,22 @@
 
 	let wrapper = $state<HTMLDivElement>()
 
+	// Pixi's resize plugin renders even with the ticker stopped. Detach its target
+	// while hidden. Setting it back resizes immediately, before the camera fits.
+	const active = $derived(stage.files !== null)
+	$effect(() => {
+		const app = context.stateApp.pixiApplication
+		if (!app || !wrapper) return
+		if (active) {
+			if (app.resizeTo !== wrapper) app.resizeTo = wrapper
+			app.start()
+		} else {
+			app.stop()
+			// Pixi supports null to disable auto-resize, but omits it from the setter type.
+			;(app as { resizeTo: HTMLElement | Window | null }).resizeTo = null
+		}
+	})
+
 	const isChecker = $derived(isCheckerBackground(stage.ui.backgroundColor))
 </script>
 

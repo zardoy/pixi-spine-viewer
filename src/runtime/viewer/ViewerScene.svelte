@@ -128,7 +128,7 @@
 			wasSpineLoaded = false
 			store.refs.spine = null
 			store.ui.loadError = null
-			if (!files) store.refs.fileSpineLoader = null
+			store.refs.fileSpineLoader = null
 		})
 
 		if (!files) {
@@ -136,15 +136,17 @@
 			return
 		}
 
-		let cancelled = false
+		const controller = new AbortController()
 		loadingToast.start(`Loading ${files.jsonFile.name}...`)
 
-		loadPrimarySpine(files, selectedSkeleton)
+		loadPrimarySpine(files, selectedSkeleton, controller.signal)
 			.then((loader) => {
-				if (!cancelled) loaded = { loader, key: primarySpineKey(files, selectedSkeleton) }
+				if (controller.signal.aborted) return
+				loaded = { loader, key: primarySpineKey(files, selectedSkeleton) }
 			})
 			.catch((error: unknown) => {
-				if (cancelled) return
+				if (controller.signal.aborted) return
+				store.refs.fileSpineLoader = null
 				const message = error instanceof Error ? error.message : 'Unknown error'
 				console.error('[Viewer] Error initializing spine loader:', error)
 				store.ui.loadError = message
@@ -155,8 +157,9 @@
 			})
 
 		return () => {
-			cancelled = true
+			controller.abort()
 			loadingToast.clear()
+			delete (globalThis as { spine?: AnySpine }).spine
 		}
 	})
 
@@ -164,22 +167,23 @@
 		const files = stage.secondFiles
 		untrack(() => {
 			secondLoader = null
-			if (!files) store.refs.secondFileSpineLoader = null
+			store.refs.secondFileSpineLoader = null
 		})
 		if (!files) return
 
-		let cancelled = false
-		loadSecondSpine(files)
+		const controller = new AbortController()
+		loadSecondSpine(files, controller.signal)
 			.then((loader) => {
-				if (!cancelled) secondLoader = loader
+				if (!controller.signal.aborted) secondLoader = loader
 			})
 			.catch((error: unknown) => {
-				if (cancelled) return
+				if (controller.signal.aborted) return
+				store.refs.secondFileSpineLoader = null
 				console.error('[Viewer] Error initializing second spine loader:', error)
 				toast.error('Failed to load second Spine files: ' + (error as Error).message)
 			})
 		return () => {
-			cancelled = true
+			controller.abort()
 		}
 	})
 
@@ -231,7 +235,7 @@
 
 	// ── Per-frame ─────────────────────────────────────────────────────────────────────────
 	$effect(() => {
-		if (!app || app.renderer.type !== RendererType.WEBGL) return
+		if (!stage.files || !app || app.renderer.type !== RendererType.WEBGL) return
 		const uninstall = installPixiWebGLRendererStats(app.renderer as WebGLRenderer)
 		store.ui.gpuTimerSupported = isPixiWebGLGpuTimerSupported()
 		if (!store.ui.gpuTimerSupported) store.ui.gpuTimeMs = null
@@ -284,7 +288,7 @@
 
 	// ── Pan & zoom ────────────────────────────────────────────────────────────────────────
 	$effect(() => {
-		if (!app || !world) return
+		if (!stage.files || !app || !world) return
 		const canvas = app.canvas
 		let gestureStartScale = world.scale.x
 

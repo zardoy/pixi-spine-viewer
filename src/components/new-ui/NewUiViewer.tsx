@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { useSnapshot, ref } from 'valtio'
 import { toast } from 'sonner'
 import { ViewerCanvas } from '@/components/ViewerCanvas'
@@ -20,10 +20,13 @@ import { NewUiMobileTabs } from './NewUiMobileTabs'
 import { CHECKER_BG_COLOR } from 'spine-svelte'
 import { EMBED_CLOSE_MESSAGE } from '@/lib/embedApi'
 
-export function NewUiViewer({ files, onBack }: { files: SpineFiles; onBack: () => void }) {
+export function NewUiViewer({ files, onBack }: { files: SpineFiles | null; onBack: () => void }) {
   const snapshot = useSnapshot(spineViewerStore)
 
-  useEffect(() => {
+  const active = files !== null
+
+  useLayoutEffect(() => {
+    if (!files) return
     setSkeletonPageTitle(files.jsonFile.name)
     spineViewerStore.files = ref(files)
     spineViewerStore.ui.selectedSkeleton = files.jsonFile.name.replace(/\.(json|skel)$/i, '')
@@ -41,6 +44,7 @@ export function NewUiViewer({ files, onBack }: { files: SpineFiles; onBack: () =
   }, [files])
 
   useEffect(() => {
+    if (!active) return
     const params = new URLSearchParams(window.location.search)
     const urlAnimation = params.get('animation')
     const urlSkin = params.get('skin')
@@ -57,9 +61,10 @@ export function NewUiViewer({ files, onBack }: { files: SpineFiles; onBack: () =
       }
     }
     if (urlBg) spineViewerStore.ui.backgroundColor = urlBg
-  }, [])
+  }, [active])
 
   useEffect(() => {
+    if (!active) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey) return
       const target = e.target as HTMLElement
@@ -209,7 +214,7 @@ export function NewUiViewer({ files, onBack }: { files: SpineFiles; onBack: () =
 
     window.addEventListener('keydown', handleKeyDown, true)
     return () => window.removeEventListener('keydown', handleKeyDown, true)
-  }, [onBack])
+  }, [active, onBack])
 
   const handleCopyUrl = () => {
     const params = new URLSearchParams()
@@ -226,15 +231,17 @@ export function NewUiViewer({ files, onBack }: { files: SpineFiles; onBack: () =
   }
 
   return (
-    <div className="flex h-screen flex-col bg-background md:flex-row">
+    <div className={active ? 'flex h-screen flex-col bg-background md:flex-row' : 'hidden'}>
       <div className="hidden h-full w-full min-w-0 md:flex md:w-1/3 md:max-w-sm md:shrink-0 lg:max-w-md">
-        <NewUiSidebar
-          files={files}
-          onBack={onBack}
-          onCopyUrl={handleCopyUrl}
-          section="all"
-          className="w-full"
-        />
+        {files && (
+          <NewUiSidebar
+            files={files}
+            onBack={onBack}
+            onCopyUrl={handleCopyUrl}
+            section="all"
+            className="w-full"
+          />
+        )}
       </div>
 
       <main className="flex min-h-0 min-w-0 flex-[2] flex-col pb-14 md:pb-0">
@@ -254,18 +261,21 @@ export function NewUiViewer({ files, onBack }: { files: SpineFiles; onBack: () =
               </div>
             </div>
           )}
-          <NewUiSpeedControl />
-          <NewUiPerfStats />
+          {active && <NewUiSpeedControl />}
+          {active && <NewUiPerfStats />}
         </div>
-        <NewUiTimeline />
+        {active && <NewUiTimeline />}
       </main>
 
-      <NewUiMobileTabs files={files} onBack={onBack} onCopyUrl={handleCopyUrl} />
-
-      <AtlasExplorerModal />
-      <AttachmentTestPanel />
-      <AttachmentHidePanel />
-      <AttachmentDownloadModal />
+      {files && (
+        <>
+          <NewUiMobileTabs files={files} onBack={onBack} onCopyUrl={handleCopyUrl} />
+          <AtlasExplorerModal />
+          <AttachmentTestPanel />
+          <AttachmentHidePanel />
+          <AttachmentDownloadModal />
+        </>
+      )}
     </div>
   )
 }
